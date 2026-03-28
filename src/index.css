@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg-primary: #0f0f23;
+  --color-bg-secondary: #1a1a2e;
+  --color-bg-card: #16213e;
+  --color-bg-modal: #1a1a2e;
+  --color-text-primary: #e0e0ff;
+  --color-text-secondary: #a0a0c0;
+  --color-text-muted: #6e6e8e;
+  --color-border: #2a2a4a;
+  --color-accent-chat: #6366f1;
+  --color-accent-image: #ec4899;
+  --color-accent-video: #f59e0b;
+  --color-accent-music: #10b981;
+  --color-accent-coding: #3b82f6;
+  --color-accent-research: #8b5cf6;
+  --color-accent-automation: #f97316;
+  --color-idea-workflow: #fbbf24;
+  --color-idea-creative: #f472b6;
+  --color-idea-business: #34d399;
+  --color-idea-education: #60a5fa;
+  --color-idea-personal: #a78bfa;
+  --color-pricing-free: #10b981;
+  --color-pricing-freemium: #6366f1;
+  --color-pricing-paid: #f59e0b;
+}
+
+body {
+  margin: 0;
+  background-color: var(--color-bg-primary);
+  color: var(--color-text-primary);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--color-bg-primary);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 3px;
+}
+
+.sticky-rotate-1 { transform: rotate(-1.5deg); }
+.sticky-rotate-2 { transform: rotate(1deg); }
+.sticky-rotate-3 { transform: rotate(-0.5deg); }
+.sticky-rotate-4 { transform: rotate(2deg); }
+.sticky-rotate-5 { transform: rotate(-1deg); }
