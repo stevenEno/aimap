@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { ToolCard } from '@/components/ToolCard'
 import type { Tool, Idea } from '@/types'
 
@@ -40,7 +41,7 @@ describe('ToolCard', () => {
   })
 
   it('renders tool name, description, and pricing badge', () => {
-    render(<ToolCard {...defaultProps} />)
+    render(<MemoryRouter><ToolCard {...defaultProps} /></MemoryRouter>)
 
     expect(screen.getByTestId('tool-card')).toBeInTheDocument()
     expect(screen.getByText('ChatGPT')).toBeInTheDocument()
@@ -49,21 +50,21 @@ describe('ToolCard', () => {
   })
 
   it('renders pros prefixed with ✅', () => {
-    render(<ToolCard {...defaultProps} />)
+    render(<MemoryRouter><ToolCard {...defaultProps} /></MemoryRouter>)
 
     expect(screen.getByText('✅ Very capable')).toBeInTheDocument()
     expect(screen.getByText('✅ Easy to use')).toBeInTheDocument()
   })
 
   it('renders cons prefixed with ⚠️', () => {
-    render(<ToolCard {...defaultProps} />)
+    render(<MemoryRouter><ToolCard {...defaultProps} /></MemoryRouter>)
 
     expect(screen.getByText('⚠️ Can hallucinate')).toBeInTheDocument()
     expect(screen.getByText('⚠️ Rate limits')).toBeInTheDocument()
   })
 
   it('visit link has correct href', () => {
-    render(<ToolCard {...defaultProps} />)
+    render(<MemoryRouter><ToolCard {...defaultProps} /></MemoryRouter>)
 
     const link = screen.getByTestId('visit-link')
     expect(link).toHaveAttribute('href', 'https://chat.openai.com')
@@ -71,7 +72,7 @@ describe('ToolCard', () => {
 
   it('"+" button calls onAddIdea with tool.id', async () => {
     const onAddIdea = vi.fn()
-    render(<ToolCard {...defaultProps} onAddIdea={onAddIdea} />)
+    render(<MemoryRouter><ToolCard {...defaultProps} onAddIdea={onAddIdea} /></MemoryRouter>)
 
     await userEvent.click(screen.getByTestId('add-idea-btn'))
 
@@ -80,16 +81,37 @@ describe('ToolCard', () => {
   })
 
   it('shows empty state message when ideas array is empty', () => {
-    render(<ToolCard {...defaultProps} ideas={[]} />)
+    render(<MemoryRouter><ToolCard {...defaultProps} ideas={[]} /></MemoryRouter>)
 
     expect(screen.getByTestId('empty-ideas')).toHaveTextContent('Be the first to share an idea! 💡')
   })
 
   it('renders idea cards when ideas are provided', () => {
-    render(<ToolCard {...defaultProps} ideas={[baseIdea]} />)
+    render(<MemoryRouter><ToolCard {...defaultProps} ideas={[baseIdea]} /></MemoryRouter>)
 
     expect(screen.queryByTestId('empty-ideas')).not.toBeInTheDocument()
     expect(screen.getByTestId('idea-card')).toBeInTheDocument()
     expect(screen.getByText('Draft emails with it')).toBeInTheDocument()
+  })
+
+  it('renders "View Examples" link with correct href when exampleCount > 0', () => {
+    render(<MemoryRouter><ToolCard {...defaultProps} exampleCount={3} /></MemoryRouter>)
+
+    const link = screen.getByTestId('view-examples-link')
+    expect(link).toBeInTheDocument()
+    expect(link).toHaveAttribute('href', '/examples?tool=tool-1')
+    expect(link).toHaveTextContent('View Examples (3)')
+  })
+
+  it('does not render "View Examples" link when exampleCount is 0', () => {
+    render(<MemoryRouter><ToolCard {...defaultProps} exampleCount={0} /></MemoryRouter>)
+
+    expect(screen.queryByTestId('view-examples-link')).not.toBeInTheDocument()
+  })
+
+  it('does not render "View Examples" link when exampleCount is not provided', () => {
+    render(<MemoryRouter><ToolCard {...defaultProps} /></MemoryRouter>)
+
+    expect(screen.queryByTestId('view-examples-link')).not.toBeInTheDocument()
   })
 })

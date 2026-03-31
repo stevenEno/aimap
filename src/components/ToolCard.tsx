@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { CATEGORY_COLORS, CATEGORY_CLASSES, PRICING_CLASSES } from '@/lib/constants'
 import { IdeaCard } from '@/components/IdeaCard'
 import { IdeaCategoryFilter } from '@/components/IdeaCategoryFilter'
@@ -11,6 +12,7 @@ interface ToolCardProps {
   onUpvote: (ideaId: string) => void
   upvotedIds: Set<string>
   ideaCategoryFilter: IdeaCategory | null
+  exampleCount?: number
 }
 
 export function ToolCard({
@@ -20,6 +22,7 @@ export function ToolCard({
   onUpvote,
   upvotedIds,
   ideaCategoryFilter,
+  exampleCount = 0,
 }: ToolCardProps) {
   const [localCategoryFilter, setLocalCategoryFilter] = useState<IdeaCategory | null>(
     ideaCategoryFilter
@@ -98,6 +101,16 @@ export function ToolCard({
           + Idea
         </button>
       </div>
+
+      {exampleCount > 0 && (
+        <Link
+          to={`/examples?tool=${tool.id}`}
+          className="text-accent-research text-sm font-medium hover:underline"
+          data-testid="view-examples-link"
+        >
+          View Examples ({exampleCount}) →
+        </Link>
+      )}
 
       {/* Ideas section */}
       <div className="flex flex-col gap-3">

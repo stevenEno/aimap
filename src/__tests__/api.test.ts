@@ -1,5 +1,5 @@
-import { getTools, getIdeas, getAllIdeas, submitIdea, upvoteIdea } from '@/lib/api'
-import type { IdeaSubmission } from '@/types'
+import { getTools, getIdeas, getAllIdeas, submitIdea, upvoteIdea, submitTool, getExamples, submitExample, upvoteExample, getExampleToolLinks } from '@/lib/api'
+import type { IdeaSubmission, ToolSubmission } from '@/types'
 
 // Mock Supabase client
 vi.mock('@/lib/supabase', () => ({
@@ -15,10 +15,13 @@ vi.mock('@/lib/session', () => ({
   markUpvoted: vi.fn(),
   hasUpvoted: vi.fn(() => false),
   getUpvotedIds: vi.fn(() => new Set()),
+  markExampleUpvoted: vi.fn(),
+  hasExampleUpvoted: vi.fn(() => false),
+  getExampleUpvotedIds: vi.fn(() => new Set()),
 }))
 
 import { supabase } from '@/lib/supabase'
-import { hasUpvoted, markUpvoted } from '@/lib/session'
+import { hasUpvoted, markUpvoted, hasExampleUpvoted, markExampleUpvoted } from '@/lib/session'
 
 // Typed mock helpers
 const mockSupabase = supabase as unknown as {
@@ -157,7 +160,6 @@ describe('api', () => {
 
   describe('upvoteIdea', () => {
     it('returns success=true and new count on successful upvote', async () => {
-      // hasUpvoted returns false (default)
       const insertMock = vi.fn().mockResolvedValue({ error: null })
       mockSupabase.from.mockReturnValue({ insert: insertMock })
       mockSupabase.rpc.mockResolvedValue({ data: 8, error: null })
@@ -196,6 +198,131 @@ describe('api', () => {
 
       expect(result).toEqual({ success: false, newCount: -1 })
       expect(markUpvoted).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('submitTool', () => {
+    it('calls rpc then fetches the full tool', async () => {
+      const tool = { id: 'new-uuid', name: 'TestTool', category: 'Coding', emoji: '💻', description: 'Test', pricing: 'Free', pros: ['Good'], cons: ['Bad'], url: 'https://test.com' }
+
+      mockSupabase.rpc.mockResolvedValue({ data: 'new-uuid', error: null })
+
+      const selectMock = vi.fn().mockReturnThis()
+      const eqMock = vi.fn().mockReturnThis()
+      const singleMock = vi.fn().mockResolvedValue({ data: tool, error: null })
+      mockSupabase.from.mockReturnValue({ select: selectMock, eq: eqMock, single: singleMock })
+      selectMock.mockReturnValue({ eq: eqMock })
+      eqMock.mockReturnValue({ single: singleMock })
+
+      const payload: ToolSubmission = {
+        name: 'TestTool', category: 'Coding', emoji: '💻', description: 'Test',
+        pricing: 'Free', pros: ['Good'], cons: ['Bad'], url: 'https://test.com',
+      }
+      const result = await submitTool(payload)
+
+      expect(mockSupabase.rpc).toHaveBeenCalledWith('submit_tool', expect.objectContaining({ tool_name: 'TestTool' }))
+      expect(result).toEqual(tool)
+    })
+
+    it('throws when rpc fails', async () => {
+      mockSupabase.rpc.mockResolvedValue({ data: null, error: new Error('RPC error') })
+      const payload: ToolSubmission = {
+        name: 'X', category: 'Coding', emoji: '💻', description: 'Y',
+        pricing: 'Free', pros: ['A'], cons: ['B'], url: 'https://x.com',
+      }
+      await expect(submitTool(payload)).rejects.toThrow('RPC error')
+    })
+  })
+
+  describe('getExamples', () => {
+    it('returns mapped examples with tools', async () => {
+      const rawData = [{
+        id: 'ex1', title: 'Demo', description: 'Desc', video_url: 'https://youtube.com/watch?v=abc',
+        author_name: 'Alice', upvotes: 3, created_at: '2024-01-01',
+        example_tools: [{ tool_id: 't1', tools: { id: 't1', name: 'ChatGPT', category: 'Chat & Writing', emoji: '💬', description: 'AI', pricing: 'Freemium', pros: [], cons: [], url: 'https://chat.openai.com' } }],
+      }]
+      const chain = buildChain({ order: vi.fn().mockResolvedValue({ data: rawData, error: null }) })
+      mockSupabase.from.mockReturnValue(chain)
+
+      const result = await getExamples()
+
+      expect(mockSupabase.from).toHaveBeenCalledWith('examples')
+      expect(result).toHaveLength(1)
+      expect(result[0].title).toBe('Demo')
+      expect(result[0].tools).toHaveLength(1)
+      expect(result[0].tools![0].name).toBe('ChatGPT')
+    })
+
+    it('throws on error', async () => {
+      const chain = buildChain({ order: vi.fn().mockResolvedValue({ data: null, error: new Error('Failed') }) })
+      mockSupabase.from.mockReturnValue(chain)
+      await expect(getExamples()).rejects.toThrow('Failed')
+    })
+  })
+
+  describe('submitExample', () => {
+    it('inserts example and links tools', async () => {
+      const example = { id: 'ex2', title: 'New', description: '', video_url: 'https://youtube.com/watch?v=xyz', author_name: 'Bob', upvotes: 0, created_at: '2024-01-01' }
+
+      const insertMock = vi.fn().mockReturnThis()
+      const selectMock = vi.fn().mockReturnThis()
+      const singleMock = vi.fn().mockResolvedValue({ data: example, error: null })
+      const linkInsertMock = vi.fn().mockResolvedValue({ error: null })
+
+      let callCount = 0
+      mockSupabase.from.mockImplementation(() => {
+        callCount++
+        if (callCount === 1) {
+          return { insert: insertMock, select: selectMock, single: singleMock }
+        }
+        return { insert: linkInsertMock }
+      })
+      insertMock.mockReturnValue({ select: selectMock })
+      selectMock.mockReturnValue({ single: singleMock })
+
+      const result = await submitExample({
+        title: 'New', description: '', video_url: 'https://youtube.com/watch?v=xyz',
+        author_name: 'Bob', tool_ids: ['t1', 't2'],
+      })
+
+      expect(result).toEqual(example)
+      expect(linkInsertMock).toHaveBeenCalledWith([
+        { example_id: 'ex2', tool_id: 't1' },
+        { example_id: 'ex2', tool_id: 't2' },
+      ])
+    })
+  })
+
+  describe('upvoteExample', () => {
+    it('returns success on upvote', async () => {
+      vi.mocked(hasExampleUpvoted).mockReturnValue(false)
+      const insertMock = vi.fn().mockResolvedValue({ error: null })
+      mockSupabase.from.mockReturnValue({ insert: insertMock })
+      mockSupabase.rpc.mockResolvedValue({ data: 5, error: null })
+
+      const result = await upvoteExample('ex1')
+
+      expect(result).toEqual({ success: true, newCount: 5 })
+      expect(markExampleUpvoted).toHaveBeenCalledWith('ex1')
+    })
+
+    it('returns failure if already upvoted', async () => {
+      vi.mocked(hasExampleUpvoted).mockReturnValue(true)
+      const result = await upvoteExample('ex1')
+      expect(result).toEqual({ success: false, newCount: -1 })
+    })
+  })
+
+  describe('getExampleToolLinks', () => {
+    it('returns tool-to-count map', async () => {
+      const data = [{ tool_id: 't1' }, { tool_id: 't1' }, { tool_id: 't2' }]
+      const chain = buildChain({ select: vi.fn().mockResolvedValue({ data, error: null }) })
+      mockSupabase.from.mockReturnValue(chain)
+
+      const result = await getExampleToolLinks()
+
+      expect(result.get('t1')).toBe(2)
+      expect(result.get('t2')).toBe(1)
     })
   })
 })

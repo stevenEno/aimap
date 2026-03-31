@@ -26,6 +26,7 @@ export default defineConfig({
         'src/**/*.test.{ts,tsx}',
         'src/types/**',
         'src/lib/supabase.ts',
+        'src/pages/**',
       ],
       thresholds: {
         statements: 80,

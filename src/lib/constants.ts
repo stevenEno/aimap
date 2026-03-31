@@ -61,3 +61,6 @@ export const PRICING_CLASSES: Record<string, string> = {
 }
 
 export const MAX_IDEA_LENGTH = 280
+
+export const MAX_EXAMPLE_TITLE_LENGTH = 200
+export const MAX_EXAMPLE_DESCRIPTION_LENGTH = 1000

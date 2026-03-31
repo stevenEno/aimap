@@ -29,3 +29,25 @@ export function markUpvoted(ideaId: string): void {
 export function hasUpvoted(ideaId: string): boolean {
   return getUpvotedIds().has(ideaId)
 }
+
+const EXAMPLE_UPVOTES_KEY = 'aimap_example_upvotes'
+
+export function getExampleUpvotedIds(): Set<string> {
+  const raw = localStorage.getItem(EXAMPLE_UPVOTES_KEY)
+  if (!raw) return new Set()
+  try {
+    return new Set(JSON.parse(raw) as string[])
+  } catch {
+    return new Set()
+  }
+}
+
+export function markExampleUpvoted(exampleId: string): void {
+  const upvoted = getExampleUpvotedIds()
+  upvoted.add(exampleId)
+  localStorage.setItem(EXAMPLE_UPVOTES_KEY, JSON.stringify([...upvoted]))
+}
+
+export function hasExampleUpvoted(exampleId: string): boolean {
+  return getExampleUpvotedIds().has(exampleId)
+}

@@ -1,4 +1,4 @@
-import { getSessionId, getUpvotedIds, markUpvoted, hasUpvoted } from '@/lib/session'
+import { getSessionId, getUpvotedIds, markUpvoted, hasUpvoted, getExampleUpvotedIds, markExampleUpvoted, hasExampleUpvoted } from '@/lib/session'
 
 const SESSION_KEY = 'aimap_session_id'
 const UPVOTES_KEY = 'aimap_upvotes'
@@ -105,6 +105,35 @@ describe('session', () => {
       markUpvoted('idea-1')
 
       expect(hasUpvoted('idea-1')).toBe(true)
+    })
+  })
+
+  describe('example upvote tracking', () => {
+    it('hasExampleUpvoted returns false initially', () => {
+      expect(hasExampleUpvoted('ex-1')).toBe(false)
+    })
+
+    it('markExampleUpvoted + hasExampleUpvoted returns true', () => {
+      markExampleUpvoted('ex-1')
+      expect(hasExampleUpvoted('ex-1')).toBe(true)
+    })
+
+    it('getExampleUpvotedIds returns all upvoted example IDs', () => {
+      markExampleUpvoted('ex-1')
+      markExampleUpvoted('ex-2')
+      const ids = getExampleUpvotedIds()
+      expect(ids.size).toBe(2)
+      expect(ids.has('ex-1')).toBe(true)
+      expect(ids.has('ex-2')).toBe(true)
+    })
+
+    it('does not interfere with idea upvotes', () => {
+      markUpvoted('idea-1')
+      markExampleUpvoted('ex-1')
+      expect(hasUpvoted('idea-1')).toBe(true)
+      expect(hasExampleUpvoted('ex-1')).toBe(true)
+      expect(hasUpvoted('ex-1')).toBe(false)
+      expect(hasExampleUpvoted('idea-1')).toBe(false)
     })
   })
 })

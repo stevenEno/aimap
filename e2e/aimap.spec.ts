@@ -56,8 +56,21 @@ const mockIdeas = [
 // Route interception helpers
 // ---------------------------------------------------------------------------
 
+const mockNewTool = {
+  id: 'tool-new-uuid',
+  name: 'Claude',
+  category: 'Chat & Writing',
+  emoji: '🤖',
+  description: 'Anthropic AI assistant',
+  pricing: 'Freemium',
+  pros: ['Very thoughtful'],
+  cons: ['Newer ecosystem'],
+  url: 'https://claude.ai',
+}
+
 interface MockState {
   ideas: typeof mockIdeas
+  tools: typeof mockTools
 }
 
 async function setupRoutes(page: Page, state: MockState) {
@@ -65,12 +78,84 @@ async function setupRoutes(page: Page, state: MockState) {
     const url = route.request().url()
     const method = route.request().method()
 
-    // ----- tools -----
-    if (url.includes('/rest/v1/tools')) {
+    // ----- rpc/submit_tool -----
+    if (url.includes('/rest/v1/rpc/submit_tool')) {
+      const newId = mockNewTool.id
+      state.tools = [{ ...mockNewTool }, ...state.tools]
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify(mockTools),
+        body: JSON.stringify(newId),
+      })
+      return
+    }
+
+    // ----- tools (GET) -----
+    if (url.includes('/rest/v1/tools')) {
+      // Check if fetching a single tool by ID (used after submit_tool RPC)
+      const idMatch = url.match(/id=eq\.([^&]+)/)
+      if (idMatch) {
+        const tool = state.tools.find((t) => t.id === idMatch[1])
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(tool ?? state.tools[0]),
+        })
+        return
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(state.tools),
+      })
+      return
+    }
+
+    // ----- examples -----
+    if (url.includes('/rest/v1/examples')) {
+      if (method === 'POST') {
+        const body = route.request().postData() ?? '{}'
+        const payload = JSON.parse(body) as Record<string, unknown>
+        const newExample = {
+          id: `example-${Date.now()}`,
+          title: payload.title as string,
+          description: (payload.description as string) ?? '',
+          video_url: payload.video_url as string,
+          author_name: payload.author_name as string,
+          upvotes: 0,
+          created_at: new Date().toISOString(),
+        }
+        await route.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: JSON.stringify(newExample),
+        })
+        return
+      }
+      // GET
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([]),
+      })
+      return
+    }
+
+    // ----- example_tools -----
+    if (url.includes('/rest/v1/example_tools')) {
+      if (method === 'POST') {
+        await route.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: JSON.stringify([]),
+        })
+        return
+      }
+      // GET
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([]),
       })
       return
     }
@@ -153,7 +238,7 @@ function getToolCard(page: Page, name: string) {
 // ---------------------------------------------------------------------------
 
 test('browse & filter — loads tools, category filter, and search', async ({ page }) => {
-  const state: MockState = { ideas: [...mockIdeas] }
+  const state: MockState = { ideas: [...mockIdeas], tools: [...mockTools] }
   await setupRoutes(page, state)
   await page.goto('/')
 
@@ -181,7 +266,7 @@ test('browse & filter — loads tools, category filter, and search', async ({ pa
 // ---------------------------------------------------------------------------
 
 test('submit an idea — modal opens, form submits, new idea card appears', async ({ page }) => {
-  const state: MockState = { ideas: [...mockIdeas] }
+  const state: MockState = { ideas: [...mockIdeas], tools: [...mockTools] }
   await setupRoutes(page, state)
   await page.goto('/')
 
@@ -208,7 +293,7 @@ test('submit an idea — modal opens, form submits, new idea card appears', asyn
 // ---------------------------------------------------------------------------
 
 test('character limit — counter goes red and submit is disabled over 280 chars', async ({ page }) => {
-  const state: MockState = { ideas: [...mockIdeas] }
+  const state: MockState = { ideas: [...mockIdeas], tools: [...mockTools] }
   await setupRoutes(page, state)
   await page.goto('/')
 
@@ -239,7 +324,7 @@ test('character limit — counter goes red and submit is disabled over 280 chars
 // ---------------------------------------------------------------------------
 
 test('upvote an idea — count increments, button disabled, persists across reload', async ({ page }) => {
-  const state: MockState = { ideas: [...mockIdeas] }
+  const state: MockState = { ideas: [...mockIdeas], tools: [...mockTools] }
   await setupRoutes(page, state)
   await page.goto('/')
 
@@ -271,7 +356,7 @@ test('upvote an idea — count increments, button disabled, persists across relo
 // ---------------------------------------------------------------------------
 
 test('empty state — Cursor has no ideas, submit one, empty state disappears', async ({ page }) => {
-  const state: MockState = { ideas: [...mockIdeas] }
+  const state: MockState = { ideas: [...mockIdeas], tools: [...mockTools] }
   await setupRoutes(page, state)
   await page.goto('/')
 
@@ -298,7 +383,7 @@ test('empty state — Cursor has no ideas, submit one, empty state disappears', 
 // ---------------------------------------------------------------------------
 
 test('mobile layout — single column, modal visible, interactions work', async ({ page }) => {
-  const state: MockState = { ideas: [...mockIdeas] }
+  const state: MockState = { ideas: [...mockIdeas], tools: [...mockTools] }
   await setupRoutes(page, state)
 
   await page.setViewportSize({ width: 375, height: 812 })
@@ -336,4 +421,63 @@ test('mobile layout — single column, modal visible, interactions work', async 
 
   await expect(modal).not.toBeVisible({ timeout: 10000 })
   await expect(chatGptCard.getByText('Great on mobile too')).toBeVisible()
+})
+
+// ---------------------------------------------------------------------------
+// Test 7 — Navigation: Tools ↔ Examples
+// ---------------------------------------------------------------------------
+
+test('navigation — clicks Examples nav link, sees + Add Example button, returns to Tools', async ({ page }) => {
+  const state: MockState = { ideas: [...mockIdeas], tools: [...mockTools] }
+  await setupRoutes(page, state)
+  await page.goto('/')
+
+  // Click "Examples" nav link
+  await page.getByRole('link', { name: 'Examples' }).click()
+
+  await expect(page).toHaveURL(/\/examples/)
+  await expect(page.getByTestId('add-example-btn')).toBeVisible()
+
+  // Click "Tools" nav link to go back
+  await page.getByRole('link', { name: 'Tools' }).click()
+
+  await expect(page).toHaveURL('/')
+  await expect(page.getByRole('heading', { name: 'ChatGPT' })).toBeVisible()
+})
+
+// ---------------------------------------------------------------------------
+// Test 8 — Add Tool
+// ---------------------------------------------------------------------------
+
+test('add tool — fills form, submits, new tool card appears', async ({ page }) => {
+  const state: MockState = { ideas: [...mockIdeas], tools: [...mockTools] }
+  await setupRoutes(page, state)
+  await page.goto('/')
+
+  // Click "+ Add Tool" button
+  await page.getByRole('button', { name: '+ Add Tool' }).click()
+
+  const modal = page.getByTestId('add-tool-modal')
+  await expect(modal).toBeVisible()
+
+  // Fill required fields
+  await modal.getByTestId('tool-name-input').fill('Claude')
+  await modal.locator('select').first().selectOption('Chat & Writing')
+  await modal.getByPlaceholder('What does this tool do?').fill('Anthropic AI assistant')
+  await modal.getByPlaceholder('https://...').fill('https://claude.ai')
+
+  // Fill pro
+  await modal.getByPlaceholder('e.g. Great for beginners').first().fill('Very thoughtful')
+
+  // Fill con
+  await modal.getByPlaceholder('e.g. Expensive for heavy use').first().fill('Newer ecosystem')
+
+  // Submit
+  await modal.getByTestId('tool-submit-btn').click()
+
+  // Modal closes
+  await expect(modal).not.toBeVisible({ timeout: 10000 })
+
+  // New tool card appears
+  await expect(page.getByRole('heading', { name: 'Claude' })).toBeVisible({ timeout: 5000 })
 })
